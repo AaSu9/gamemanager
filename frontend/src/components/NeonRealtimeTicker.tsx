@@ -72,7 +72,7 @@ function TickerSubscriber({
   );
 }
 
-export function NeonRealtimeTicker({ realtimeUrl }: { realtimeUrl: string }) {
+function NeonRealtimeTickerInner({ realtimeUrl }: { realtimeUrl: string }) {
   const [client] = useState(() => createRealtimeClient({ url: realtimeUrl }));
   const [sealed, setSealed] = useState<SealedLiveQuery<LiveTickerRow> | null>(
     null
@@ -104,8 +104,6 @@ export function NeonRealtimeTicker({ realtimeUrl }: { realtimeUrl: string }) {
     };
   }, [refreshQuery]);
 
-  if (!realtimeUrl) return null;
-
   return (
     <section className="stadium-card space-y-3 border-emerald-500/25 p-4">
       <div className="flex items-center justify-between">
@@ -128,4 +126,9 @@ export function NeonRealtimeTicker({ realtimeUrl }: { realtimeUrl: string }) {
       )}
     </section>
   );
+}
+
+export function NeonRealtimeTicker({ realtimeUrl }: { realtimeUrl: string }) {
+  if (!realtimeUrl || !realtimeUrl.startsWith("ws")) return null;
+  return <NeonRealtimeTickerInner realtimeUrl={realtimeUrl} />;
 }
