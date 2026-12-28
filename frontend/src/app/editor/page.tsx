@@ -2,16 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ClipboardEdit, Radio, Send, LogOut, CheckCircle2 } from "lucide-react";
+import { ClipboardEdit, Radio, Send, LogOut, CheckCircle2, Save, FileWarning } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { apiFetch } from "@/lib/api";
-import type { MatchItem, UserProfile } from "@/lib/types";
-
-function getCsrfToken(): string {
-  if (typeof document === "undefined") return "";
-  const m = document.cookie.match(/(^| )csrftoken=([^;]+)/);
-  return m ? decodeURIComponent(m[2]) : "";
-}
+import { getCsrfToken } from "@/lib/csrf";
+import type { MatchItem, ResultSubmissionItem, UserProfile } from "@/lib/types";
 
 const SPORT_FIELDS: Record<string, Array<{ key: string; label: string; type?: string }>> = {
   FUTSAL: [
@@ -66,18 +61,24 @@ const SPORT_FIELDS: Record<string, Array<{ key: string; label: string; type?: st
 export default function EditorPanelPage() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [matches, setMatches] = useState<MatchItem[]>([]);
+  const [submissions, setSubmissions] = useState<ResultSubmissionItem[]>([]);
   const [selectedMatch, setSelectedMatch] = useState<MatchItem | null>(null);
   const [scoreData, setScoreData] = useState<Record<string, string | number>>({});
   const [winnerReg, setWinnerReg] = useState<string>("");
   const [isDraw, setIsDraw] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const me = await apiFetch<{ authenticated: boolean; user: UserProfile | null }>("/auth/me/");
     setUser(me.user);
     if (me.user && (me.user.role === "EDITOR" || me.user.role === "ADMIN")) {
-      const mx = await apiFetch<{ results: MatchItem[] }>("/matches/?page_size=100");
+      const [mx, subs] = await Promise.all([
+        apiFetch<{ results: MatchItem[] }>("/matches/?page_size=100"),
+        apiFetch<{ results: ResultSubmissionItem[] }>("/result-submissions/?page_size=30"),
+      ]);
       setMatches(mx.results || []);
+      setSubmissions(subs.results || []);
     }
   }, []);
 
@@ -91,6 +92,7 @@ export default function EditorPanelPage() {
     setScoreData({ ...existing });
     setWinnerReg("");
     setIsDraw(m.is_draw);
+    setCorrectionReason("");
   };
 
   const pushLiveScore = async () => {
@@ -104,23 +106,50 @@ export default function EditorPanelPage() {
     load();
   };
 
-  const submitForApproval = async () => {
+  const saveResult = async (andSubmit: boolean) => {
     if (!selectedMatch) return;
-    const sub = await apiFetch<{ id: string }>("/result-submissions/", {
+    const isCorrection = selectedMatch.status === "APPROVED";
+    if (isCorrection && !correctionReason.trim()) {
+      setToast("Correction reason is mandatory when revising an approved result.");
+      return;
+    }
+    try {
+      const sub = await apiFetch<{ id: string }>("/result-submissions/", {
+        method: "POST",
+        headers: { "X-CSRFToken": getCsrfToken() },
+        body: JSON.stringify({
+          match: selectedMatch.id,
+          score_data: scoreData,
+          winner: isDraw ? null : winnerReg || null,
+          is_draw: isDraw,
+          is_correction: isCorrection,
+          correction_reason: correctionReason.trim(),
+        }),
+      });
+      if (andSubmit) {
+        await apiFetch(`/result-submissions/${sub.id}/submit/`, {
+          method: "POST",
+          headers: { "X-CSRFToken": getCsrfToken() },
+        });
+        setToast(
+          `Result ${isCorrection ? "correction " : ""}submitted for ${selectedMatch.match_code} — awaiting Admin approval.`
+        );
+      } else {
+        setToast(`Draft saved for ${selectedMatch.match_code}.`);
+      }
+      setCorrectionReason("");
+      load();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Failed to save result.");
+    }
+  };
+
+  const handleSubmitExisting = async (id: string) => {
+    await apiFetch(`/result-submissions/${id}/submit/`, {
       method: "POST",
       headers: { "X-CSRFToken": getCsrfToken() },
-      body: JSON.stringify({
-        match: selectedMatch.id,
-        score_data: scoreData,
-        winner: isDraw ? null : winnerReg || null,
-        is_draw: isDraw,
-      }),
     });
-    await apiFetch(`/result-submissions/${sub.id}/submit/`, {
-      method: "POST",
-      headers: { "X-CSRFToken": getCsrfToken() },
-    });
-    setToast(`Result submitted for ${selectedMatch.match_code} — awaiting Admin approval.`);
+    setToast("Draft submitted for Admin approval.");
     load();
   };
 
@@ -167,21 +196,21 @@ export default function EditorPanelPage() {
           <div>
             <h1 className="text-2xl font-bold text-white">Editor Scorekeeping Panel</h1>
             <p className="text-sm text-slate-400">
-              Signed in as <strong className="text-sky-400">{user.username}</strong> ({user.role}). Official standings update only after Admin approval.
+              Signed in as <strong className="text-sky-400">{user.username}</strong> ({user.role}).
+              Official standings update only after Admin approval.
             </p>
           </div>
           <button
             onClick={handleLogout}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
           >
-            <LogOut className="h-4 w-4" />
-            Sign Out
+            <LogOut className="h-4 w-4" /> Sign Out
           </button>
         </div>
 
         {toast && (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
-            <CheckCircle2 className="h-4 w-4" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
             {toast}
           </div>
         )}
@@ -242,6 +271,21 @@ export default function EditorPanelPage() {
                   </p>
                 </div>
 
+                {selectedMatch.status === "APPROVED" && (
+                  <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-300">
+                      <FileWarning className="h-4 w-4" />
+                      Post-Approval Correction Request
+                    </div>
+                    <input
+                      value={correctionReason}
+                      onChange={(e) => setCorrectionReason(e.target.value)}
+                      placeholder="Mandatory reason for correcting this approved result..."
+                      className="w-full rounded-lg border border-amber-500/30 bg-slate-950 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                )}
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   {fields.map((f) => (
                     <div key={f.key}>
@@ -300,21 +344,88 @@ export default function EditorPanelPage() {
                     onClick={pushLiveScore}
                     className="inline-flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/15 px-4 py-2.5 text-sm font-semibold text-red-300 hover:bg-red-500/25"
                   >
-                    <Radio className="h-4 w-4" />
-                    Broadcast Live Score
+                    <Radio className="h-4 w-4" /> Broadcast Live Score
                   </button>
                   <button
-                    onClick={submitForApproval}
+                    onClick={() => saveResult(false)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800"
+                  >
+                    <Save className="h-4 w-4" /> Save Draft
+                  </button>
+                  <button
+                    onClick={() => saveResult(true)}
                     className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400"
                   >
                     <Send className="h-4 w-4" />
-                    Submit for Admin Approval
+                    {selectedMatch.status === "APPROVED"
+                      ? "Submit Correction"
+                      : "Submit for Admin Approval"}
                   </button>
                 </div>
               </div>
             )}
           </div>
         </div>
+
+        {/* Submission History Tracker */}
+        <section className="stadium-card p-5">
+          <h2 className="mb-3 text-base font-bold text-white">
+            Submissions History ({submissions.length})
+          </h2>
+          {submissions.length === 0 ? (
+            <p className="text-xs text-slate-400">No result submissions yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 uppercase text-slate-400">
+                    <th className="pb-2 pr-3">Match</th>
+                    <th className="pb-2 pr-3">Sport</th>
+                    <th className="pb-2 pr-3">Winner</th>
+                    <th className="pb-2 pr-3">Status</th>
+                    <th className="pb-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {submissions.map((s) => (
+                    <tr key={s.id}>
+                      <td className="py-2 pr-3 font-mono text-white">{s.match_code}</td>
+                      <td className="py-2 pr-3 text-slate-300">{s.sport_name}</td>
+                      <td className="py-2 pr-3 text-slate-300">
+                        {s.is_draw ? "Draw" : s.winner_name || "TBD"}
+                      </td>
+                      <td className="py-2 pr-3">
+                        <span
+                          className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                            s.status === "APPROVED"
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : s.status === "REJECTED"
+                              ? "bg-red-500/15 text-red-300"
+                              : s.status === "PENDING"
+                              ? "bg-amber-500/15 text-amber-300"
+                              : "bg-slate-800 text-slate-300"
+                          }`}
+                        >
+                          {s.status}
+                        </span>
+                      </td>
+                      <td className="py-2 text-right">
+                        {(s.status === "DRAFT" || s.status === "REJECTED") && (
+                          <button
+                            onClick={() => handleSubmitExisting(s.id)}
+                            className="rounded bg-sky-500/20 px-2.5 py-1 text-sky-300 hover:bg-sky-500/30"
+                          >
+                            Submit
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </main>
     </div>
   );

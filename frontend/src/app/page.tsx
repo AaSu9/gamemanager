@@ -11,16 +11,21 @@ import {
   Award as AwardIcon,
   Search,
   MapPin,
+  GitBranch,
+  BarChart3,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
+import { BracketView } from "@/components/BracketView";
 import { API_BASE, apiFetch } from "@/lib/api";
 import { useRealtime } from "@/lib/useRealtime";
 import type {
   AwardItem,
   DashboardStats,
   DepartmentRankingItem,
+  LeaderboardRow,
   MatchItem,
   SportItem,
+  StandingItem,
 } from "@/lib/types";
 
 function StatusBadge({ status }: { status: string }) {
@@ -53,31 +58,40 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+type ViewTab = "fixtures" | "bracket" | "standings" | "leaders";
+
 export default function PublicHomePage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [sports, setSports] = useState<SportItem[]>([]);
   const [matches, setMatches] = useState<MatchItem[]>([]);
   const [rankings, setRankings] = useState<DepartmentRankingItem[]>([]);
   const [awards, setAwards] = useState<AwardItem[]>([]);
+  const [standings, setStandings] = useState<StandingItem[]>([]);
+  const [leaders, setLeaders] = useState<LeaderboardRow[]>([]);
   const [selectedSport, setSelectedSport] = useState<string>("ALL");
+  const [viewTab, setViewTab] = useState<ViewTab>("fixtures");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const [st, sp, mx, rk, aw] = await Promise.all([
+      const [st, sp, mx, rk, aw, stnd, lb] = await Promise.all([
         apiFetch<DashboardStats>("/dashboard/stats/"),
         apiFetch<{ results: SportItem[] }>("/sports/?page_size=50"),
         apiFetch<{ results: MatchItem[] }>("/matches/?page_size=100"),
         apiFetch<{ results: DepartmentRankingItem[] }>("/department-rankings/?page_size=50"),
         apiFetch<{ results: AwardItem[] }>("/awards/?page_size=50"),
+        apiFetch<{ results: StandingItem[] }>("/standings/?page_size=100"),
+        apiFetch<LeaderboardRow[]>("/leaderboards/"),
       ]);
       setStats(st);
       setSports(sp.results || []);
       setMatches(mx.results || []);
       setRankings(rk.results || []);
       setAwards(aw.results || []);
+      setStandings(stnd.results || []);
+      setLeaders(Array.isArray(lb) ? lb : []);
       setError(null);
     } catch (e) {
       setError(
@@ -183,7 +197,6 @@ export default function PublicHomePage() {
               </div>
             </div>
 
-            {/* Live KPI Strip */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
               {[
                 { label: "Sports", val: stats?.totals.sports ?? "—", color: "text-sky-400" },
@@ -254,7 +267,7 @@ export default function PublicHomePage() {
           </section>
         )}
 
-        {/* Sports Navigation Pills */}
+        {/* Sports Filter Pills */}
         <section className="space-y-3">
           <h2 className="text-lg font-bold text-white">Sports & Events</h2>
           <div className="flex flex-wrap gap-2">
@@ -288,87 +301,176 @@ export default function PublicHomePage() {
           </div>
         </section>
 
-        {/* Main 2-Column Grid: Fixtures + Department Rankings */}
+        {/* Main Grid: Tabbed Hub + Department Tally */}
         <section className="grid gap-6 lg:grid-cols-3">
-          {/* Fixtures & Results */}
-          <div className="stadium-card p-5 lg:col-span-2">
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-5 w-5 text-sky-400" />
-                <h2 className="text-lg font-bold text-white">Fixtures & Results</h2>
+          <div className="stadium-card space-y-4 p-5 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: "fixtures" as ViewTab, label: "Fixtures & Results", icon: Calendar },
+                  { id: "bracket" as ViewTab, label: "Knockout Bracket", icon: GitBranch },
+                  { id: "standings" as ViewTab, label: "Standings", icon: Medal },
+                  { id: "leaders" as ViewTab, label: "Player Leaders", icon: BarChart3 },
+                ].map((t) => {
+                  const Icon = t.icon;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => setViewTab(t.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        viewTab === t.id
+                          ? "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40"
+                          : "text-slate-400 hover:bg-slate-800/70 hover:text-white"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {t.label}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search team or match code..."
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950/70 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none sm:w-64"
-                />
-              </div>
+              {viewTab === "fixtures" && (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-2 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search team or code..."
+                    className="w-48 rounded-lg border border-slate-700 bg-slate-950/70 py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                  />
+                </div>
+              )}
             </div>
 
-            {loading ? (
-              <div className="py-12 text-center text-sm text-slate-400">
-                Loading fixtures from database...
-              </div>
-            ) : filteredMatches.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-700 py-12 text-center text-sm text-slate-400">
-                No fixtures published yet for this filter. Admins can generate and
-                publish fixtures from the Admin Panel.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
-                      <th className="pb-2.5 pr-3">Match</th>
-                      <th className="pb-2.5 pr-3">Participants</th>
-                      <th className="pb-2.5 pr-3">Schedule</th>
-                      <th className="pb-2.5 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/70">
-                    {filteredMatches.slice(0, 25).map((m) => {
-                      const a = m.participants[0];
-                      const b = m.participants[1];
-                      return (
-                        <tr key={m.id} className="hover:bg-slate-800/30">
-                          <td className="py-3 pr-3">
-                            <div className="font-semibold text-white">{m.sport_name}</div>
-                            <div className="text-xs text-slate-400">
-                              {m.match_code} · {m.round_label}
-                            </div>
-                          </td>
-                          <td className="py-3 pr-3">
-                            <div className="text-slate-200">
+            {viewTab === "fixtures" &&
+              (loading ? (
+                <div className="py-12 text-center text-sm text-slate-400">
+                  Loading fixtures from database...
+                </div>
+              ) : filteredMatches.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-700 py-12 text-center text-sm text-slate-400">
+                  No fixtures published yet for this filter.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+                        <th className="pb-2.5 pr-3">Match</th>
+                        <th className="pb-2.5 pr-3">Participants</th>
+                        <th className="pb-2.5 pr-3">Schedule</th>
+                        <th className="pb-2.5 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70">
+                      {filteredMatches.slice(0, 30).map((m) => {
+                        const a = m.participants[0];
+                        const b = m.participants[1];
+                        return (
+                          <tr key={m.id} className="hover:bg-slate-800/30">
+                            <td className="py-3 pr-3">
+                              <div className="font-semibold text-white">{m.sport_name}</div>
+                              <div className="text-xs text-slate-400">
+                                {m.match_code} · {m.round_label}
+                              </div>
+                            </td>
+                            <td className="py-3 pr-3 text-slate-200">
                               {a?.display_name || "TBD"}{" "}
-                              <span className="font-bold text-sky-400">
-                                {a?.score_display || ""}
-                              </span>{" "}
+                              <span className="font-bold text-sky-400">{a?.score_display || ""}</span>{" "}
                               <span className="text-slate-500">vs</span>{" "}
                               {b?.display_name || "TBD"}{" "}
-                              <span className="font-bold text-sky-400">
-                                {b?.score_display || ""}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="py-3 pr-3 text-xs text-slate-400">
-                            <div>{m.scheduled_date || "TBD"}</div>
-                            <div>
-                              {m.start_time ? m.start_time.slice(0, 5) : "--:--"} · {m.venue_name}
-                            </div>
-                          </td>
-                          <td className="py-3 text-right">
-                            <StatusBadge status={m.status} />
-                          </td>
+                              <span className="font-bold text-sky-400">{b?.score_display || ""}</span>
+                            </td>
+                            <td className="py-3 pr-3 text-xs text-slate-400">
+                              <div>{m.scheduled_date || "TBD"}</div>
+                              <div>
+                                {m.start_time ? m.start_time.slice(0, 5) : "--:--"} · {m.venue_name}
+                              </div>
+                            </td>
+                            <td className="py-3 text-right">
+                              <StatusBadge status={m.status} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+
+            {viewTab === "bracket" && <BracketView matches={filteredMatches} />}
+
+            {viewTab === "standings" &&
+              (standings.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-700 py-10 text-center text-sm text-slate-400">
+                  No official standings yet. Standings update only after Admin approves match results.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-800 uppercase text-slate-400">
+                        <th className="pb-2">#</th>
+                        <th className="pb-2">Team / Player</th>
+                        <th className="pb-2">Event</th>
+                        <th className="pb-2 text-center">P</th>
+                        <th className="pb-2 text-center">W</th>
+                        <th className="pb-2 text-center">D</th>
+                        <th className="pb-2 text-center">L</th>
+                        <th className="pb-2 text-right">Diff</th>
+                        <th className="pb-2 text-right">Pts</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60">
+                      {standings.map((s) => (
+                        <tr key={s.id}>
+                          <td className="py-2 font-bold text-slate-400">{s.rank}</td>
+                          <td className="py-2 font-semibold text-white">{s.team_name}</td>
+                          <td className="py-2 text-slate-400">{s.sport_category_name}</td>
+                          <td className="py-2 text-center">{s.played}</td>
+                          <td className="py-2 text-center text-emerald-400">{s.won}</td>
+                          <td className="py-2 text-center text-slate-400">{s.drawn}</td>
+                          <td className="py-2 text-center text-red-400">{s.lost}</td>
+                          <td className="py-2 text-right">{s.difference}</td>
+                          <td className="py-2 text-right font-bold text-sky-400">{s.points}</td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+
+            {viewTab === "leaders" &&
+              (leaders.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-700 py-10 text-center text-sm text-slate-400">
+                  No approved player statistics yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-800 uppercase text-slate-400">
+                        <th className="pb-2">Player</th>
+                        <th className="pb-2">Dept</th>
+                        <th className="pb-2">Sport</th>
+                        <th className="pb-2">Stat</th>
+                        <th className="pb-2 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60">
+                      {leaders.map((row, idx) => (
+                        <tr key={`${row.participant_id}-${row.stat_key}-${idx}`}>
+                          <td className="py-2 font-semibold text-white">{row.participant__full_name}</td>
+                          <td className="py-2 text-slate-400">{row.participant__department__code}</td>
+                          <td className="py-2 text-slate-300">{row.sport__name}</td>
+                          <td className="py-2 uppercase text-sky-300">{row.stat_key}</td>
+                          <td className="py-2 text-right font-bold text-white">{row.total}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
           </div>
 
           {/* Department Championship & Medal Tally */}
@@ -399,17 +501,11 @@ export default function PublicHomePage() {
                   {rankings.map((r) => (
                     <tr key={r.id}>
                       <td className="py-2.5 font-bold text-slate-400">{r.rank}</td>
-                      <td className="py-2.5 font-semibold text-white">
-                        {r.department_code}
-                      </td>
-                      <td className="py-2.5 text-center font-semibold text-yellow-300">
-                        {r.gold}
-                      </td>
+                      <td className="py-2.5 font-semibold text-white">{r.department_code}</td>
+                      <td className="py-2.5 text-center font-semibold text-yellow-300">{r.gold}</td>
                       <td className="py-2.5 text-center text-slate-300">{r.silver}</td>
                       <td className="py-2.5 text-center text-orange-300">{r.bronze}</td>
-                      <td className="py-2.5 text-right font-bold text-sky-400">
-                        {r.total_points}
-                      </td>
+                      <td className="py-2.5 text-right font-bold text-sky-400">{r.total_points}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -423,7 +519,6 @@ export default function PublicHomePage() {
               </p>
             )}
 
-            {/* Awards snapshot */}
             <div className="border-t border-slate-800 pt-4">
               <div className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
                 <AwardIcon className="h-4 w-4 text-purple-400" />
