@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { BracketView } from "@/components/BracketView";
+import { NeonRealtimeTicker } from "@/components/NeonRealtimeTicker";
 import { API_BASE, apiFetch } from "@/lib/api";
 import { useRealtime } from "@/lib/useRealtime";
 import type {
@@ -224,6 +225,10 @@ export default function PublicHomePage() {
             <code className="rounded bg-black/30 px-1.5 py-0.5">{API_BASE}</code> to load live database data.
           </div>
         )}
+
+        <NeonRealtimeTicker
+          realtimeUrl={process.env.NEXT_PUBLIC_NEON_REALTIME_URL || ""}
+        />
 
         {/* Live Matches Section */}
         {liveMatches.length > 0 && (
