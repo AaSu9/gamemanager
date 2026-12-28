@@ -1,0 +1,42 @@
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+backend/.venv/
+.venv/
+env/
+venv/
+backend/staticfiles/
+backend/media/
+backend/*.sqlite3
+backend/*.sqlite3-journal
+.pytest_cache/
+.coverage
+
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# Backups & Local Artifacts
+backups/
+*.dump
+*.sql.gz
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
