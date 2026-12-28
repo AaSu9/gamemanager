@@ -1,43 +1,106 @@
-# Python / Django
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-backend/.venv/
-.venv/
-env/
-venv/
-backend/staticfiles/
-backend/media/
-backend/*.sqlite3
-backend/*.sqlite3-journal
-.pytest_cache/
-.coverage
+# ==============================================================================
+# SportsWeek Manager — Comprehensive .gitignore
+# Stack: Python / Django 5 | Next.js 15 / Node.js | Neon PostgreSQL + Realtime
+# Cloud: Vercel | OS: Windows (plus macOS/Linux team parity) | Repo: Public
+# ==============================================================================
 
-# Node / Next.js
-node_modules/
-frontend/.next/
-frontend/out/
-frontend/build/
-.vercel/
-*.tsbuildinfo
-next-env.d.ts
+# ------------------------------------------------------------------------------
+# 1. SECRETS, ENVIRONMENT FILES & CLOUD LINK METADATA
+# ------------------------------------------------------------------------------
+.env                          # Root environment variables
+.env.*                        # .env.local, .env.production, .env.development, etc.
+!.env.example                 # Safe placeholder template (tracked)
+!.env.local.example           # Safe local template (tracked)
+*.pem                         # TLS/SSL private keys & certificates
+*.key                         # Private keys
+*.p12                         # PKCS#12 keystores
+*.pfx                         # Windows certificate archives
+credentials.json              # Generic service account credentials
+service-account*.json         # Cloud service account keys
+secrets.json                  # Local secret bundles
+secrets.yaml                  # Local secret bundles
+.neon                         # Local Neon CLI project/branch link state
+.vercel/                      # Local Vercel CLI link & pulled config
+frontend/.vercel/             # Nested Vercel link dir
+backend/.vercel/              # Nested Vercel link dir
 
-# Environment & Secrets
-.env
-.env.*
-!.env.example
-!.env.local.example
+# ------------------------------------------------------------------------------
+# 2. DATABASE DUMPS, BACKUPS, MEDIA & PERSONAL/IMPORT DATA
+# ------------------------------------------------------------------------------
+backups/                      # Logical JSON / SQL backup directory
+*.dump                        # PostgreSQL custom-format dumps (pg_dump)
+*.bak                         # Generic backup files
+*.sql                         # Ad-hoc SQL dumps (keep Django migrations in Python)
+*.sql.gz                      # Compressed SQL dumps
+*.sqlite3                     # Local SQLite database
+*.sqlite3-journal             # SQLite rollback journal
+*.sqlite3-shm                 # SQLite shared memory
+*.sqlite3-wal                 # SQLite write-ahead log
+backend/media/                # Uploaded files (logos, Excel sheets, etc.)
+*.xlsx                        # Spreadsheets that may contain student PII
+*.xls                         # Legacy Excel files
+*.csv                         # Exported CSVs that may contain student PII
 
-# Backups & Local Artifacts
-backups/
-*.dump
-*.sql.gz
+# ------------------------------------------------------------------------------
+# 3. DEPENDENCIES & VIRTUAL ENVIRONMENTS
+# ------------------------------------------------------------------------------
+# Node.js / pnpm / npm
+node_modules/                 # Root & nested node_modules
+.pnpm-store/                  # Local pnpm store cache
+.pnp.*                        # Yarn PnP artifacts
 
-# OS / Editor
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-.neon
+# Python / uv / venv
+.venv/                        # Root virtual environment
+backend/.venv/                # Backend virtual environment
+venv/                         # Generic venv
+env/                          # Generic env
+*.egg-info/                   # Python package metadata
+pip-wheel-metadata/           # Wheel metadata
+
+# ------------------------------------------------------------------------------
+# 4. BUILD ARTIFACTS, CACHES & TEST OUTPUT
+# ------------------------------------------------------------------------------
+# Next.js / TypeScript
+.next/                        # Next.js build output (any depth)
+frontend/.next/               # Frontend Next.js build output
+frontend/out/                 # Static export output
+frontend/build/               # Build output
+*.tsbuildinfo                 # TypeScript incremental build cache
+next-env.d.ts                 # Auto-generated Next.js types
+
+# Python / Django / Pytest
+__pycache__/                  # Python bytecode cache
+*.py[cod]                     # Compiled Python files
+*$py.class                    # Jython compiled classes
+*.so                          # Compiled C extensions
+.Python                       # Virtualenv marker
+backend/staticfiles/          # Collected static files (generated on build)
+.pytest_cache/                # Pytest cache
+.coverage                     # Coverage.py data
+htmlcov/                      # Coverage HTML report
+*.log                         # Application & debug logs
+npm-debug.log*                # npm error logs
+pnpm-debug.log*               # pnpm error logs
+
+# ------------------------------------------------------------------------------
+# 5. OS & EDITOR / IDE CLUTTER
+# ------------------------------------------------------------------------------
+# Windows
+Thumbs.db                     # Windows thumbnail cache
+Thumbs.db:encryptable         # Encrypted Windows thumbnail cache
+ehthumbs.db                   # Windows Media Center cache
+Desktop.ini                   # Windows folder config
+*.lnk                         # Windows shortcuts
+
+# macOS / Linux (for collaborators)
+.DS_Store                     # macOS folder metadata
+.AppleDouble                  # macOS resource forks
+*~                            # Linux/editor swap backups
+
+# VS Code / JetBrains / Temp
+.vscode/                      # VS Code local workspace settings
+!.vscode/extensions.json      # Optional: share recommended extensions
+.idea/                        # PyCharm / WebStorm settings
+*.swp                         # Vim swap files
+*.swo                         # Vim swap files
+*.tmp                         # Temporary files
